@@ -166,3 +166,9 @@ npx eas-cli update --channel preview --message "Qué cambia"
 ## Privacidad
 
 El progreso vive en el dispositivo y, si inicias sesión, se sincroniza con tu cuenta (solo tus datos de progreso; cada fila está protegida con RLS para que únicamente tú puedas leerla). No hay analítica ni anuncios. Las notificaciones se pueden desactivar en Ajustes.
+
+Para usar la app hace falta una cuenta; puedes **eliminarla desde Ajustes ▸ Zona de peligro ▸ Eliminar mi cuenta** (borra la cuenta, las sesiones y todo el progreso de la nube, y limpia el dispositivo). La política de privacidad y la página de eliminación de cuenta están en `docs/` (se publican con GitHub Pages).
+
+## Publicar en Google Play
+
+Todo lo necesario está en `store/`: empieza por [`store/CHECKLIST.md`](store/CHECKLIST.md). Incluye los textos de la ficha (`listing.es.md`, `listing.en.md`), las respuestas de los formularios de la consola (`console-forms.md`) y los gráficos (`graphics/`, regenerables con `python3 scripts/gen_store_graphics.py`). Antes de publicar, rellena tu nombre y tu correo en `docs/` y `store/` con `python3 scripts/set_store_contact.py "Nombre" "correo"`.

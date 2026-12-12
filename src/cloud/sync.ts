@@ -194,6 +194,21 @@ export function startAutoSync(): () => void {
   };
 }
 
+/**
+ * Borra TODAS las filas de progreso de la cuenta en la nube (paso previo a eliminar la cuenta). Lanza si algo falla.
+ * El filtro `scope=like.*` casa con cualquier fila; la política RLS limita el borrado a las del usuario. Después se
+ * vuelve a leer para comprobar que no queda nada (así no se elimina la cuenta dejando datos suyos atrás).
+ */
+export async function deleteCloudProgress(): Promise<void> {
+  const res = await api('/progress?scope=like.*', { method: 'DELETE', prefer: 'return=minimal' });
+  if (!res.ok) {
+    const json = await readJson(res);
+    throw new CloudError('ERROR', explain(undefined, 'No pudimos borrar tu progreso de la nube.', res.status), res.status, `borrar: ${brief(res, json)}`);
+  }
+  const left = await pull();
+  if (left.length > 0) throw new CloudError('ERROR', 'No pudimos borrar todo tu progreso de la nube. Inténtalo de nuevo.', 0, `quedan ${left.length} filas`);
+}
+
 /** Tras «borrar mi progreso»: sustituye lo que hay en la nube por el estado local (sin fusionar). */
 export async function pushReplace(): Promise<boolean> {
   const auth = useAuth.getState();

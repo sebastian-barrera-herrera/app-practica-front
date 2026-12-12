@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, Switch, View } from 'react-native';
 import { changePassword, updateName, useAuth } from '@/cloud/auth';
 import { MIN_PASSWORD } from '@/cloud/config';
+import { deleteAccountAndWipe } from '@/cloud/session';
 import { pushReplace } from '@/cloud/sync';
 import { COURSE_LIST } from '@/content';
 import type { CourseId } from '@/content/types';
@@ -17,6 +18,7 @@ import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
 import { Chip } from '@/ui/Chip';
 import { ConfirmModal } from '@/ui/ConfirmModal';
+import { DeleteAccountModal } from '@/ui/DeleteAccountModal';
 import { courseColor } from '@/ui/courseColors';
 import { Screen } from '@/ui/Screen';
 import { T } from '@/ui/Text';
@@ -94,6 +96,7 @@ export default function Settings() {
   const root = useGame();
   const user = useAuth((a) => a.user);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [perm, setPerm] = useState<string>('undetermined');
   const [timeEdit, setTimeEdit] = useState<{ index: number; value: string } | null>(null);
@@ -401,6 +404,13 @@ export default function Settings() {
           <T v="h3">Zona de peligro</T>
           <T v="small" color={colors.dim} style={{ marginBottom: 10 }}>Borra tu progreso, XP, racha, logros y laboratorios, también en la nube. Tu cuenta se mantiene.</T>
           <Button label="Borrar todo mi progreso" kind="danger" small onPress={() => setConfirmReset(true)} />
+          {user ? (
+            <>
+              <Divider />
+              <T v="small" color={colors.dim} style={{ marginBottom: 10 }}>Elimina tu cuenta, tu correo y todo tu progreso de la nube y de este dispositivo. No se puede deshacer.</T>
+              <Button label="Eliminar mi cuenta" kind="danger" small onPress={() => setConfirmDelete(true)} />
+            </>
+          ) : null}
         </Card>
 
         <T v="tiny" center color={colors.faint}>Dev Dojo · v2.0 · tu progreso se guarda en tu cuenta y funciona sin internet</T>
@@ -432,6 +442,15 @@ export default function Settings() {
           await pushReplace();
         }}
         onCancel={() => setConfirmReset(false)}
+      />
+      <DeleteAccountModal
+        visible={confirmDelete}
+        email={user?.email}
+        onDelete={async (password) => {
+          await deleteAccountAndWipe(password);
+          setConfirmDelete(false);
+        }}
+        onCancel={() => setConfirmDelete(false)}
       />
     </Screen>
   );

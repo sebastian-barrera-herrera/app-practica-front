@@ -124,16 +124,21 @@ export async function completeSignIn(): Promise<void> {
   set({ status: 'in', offline: false });
 }
 
+/** Olvida la sesión en este dispositivo (token, JWT en caché y datos de cuenta guardados). */
+async function dropSession(): Promise<void> {
+  session = null;
+  jwt = null;
+  await saveSession(null);
+  set({ status: 'out', user: null, offline: false, lastCloud: '', lastPush: 0, lastSyncAt: 0 });
+}
+
 export async function logout(): Promise<void> {
   try {
     await call('/sign-out', {});
   } catch {
     /* sin conexión: cerramos igualmente en local */
   }
-  session = null;
-  jwt = null;
-  await saveSession(null);
-  set({ status: 'out', user: null, offline: false, lastCloud: '', lastPush: 0, lastSyncAt: 0 });
+  await dropSession();
 }
 
 /** Arranque: recupera el token guardado y comprueba la sesión (tolerante a falta de conexión). */
@@ -220,6 +225,41 @@ export async function resetPassword(input: { email: string; otp: string; passwor
 export async function changePassword(input: { current: string; next: string }): Promise<void> {
   const { res, json } = await call('/change-password', { currentPassword: input.current, newPassword: input.next, revokeOtherSessions: false });
   if (!res.ok) fail(res, json, 'No pudimos cambiar la contraseña.');
+}
+
+/**
+ * Elimina la cuenta y todos sus datos en la nube (Google Play lo exige a las apps con cuentas).
+ * El orden evita dejar datos huérfanos o borrar a medias por una contraseña mal escrita:
+ *  1. se comprueba la contraseña (si falla, no se toca nada);
+ *  2. se borra el progreso: la tabla `progress` no tiene clave foránea hacia el usuario, así que no se borraría sola;
+ *  3. se borra la cuenta (en Neon Auth las sesiones, credenciales y códigos caen en cascada).
+ * Si el paso 3 falla, el progreso local sigue intacto y se vuelve a subir en la próxima sincronización.
+ * `deleteData` (el borrado del progreso en la nube) lo aporta quien llama para no crear un ciclo de importaciones con
+ * sync.ts. Esta función no toca los datos del dispositivo: eso lo hace `deleteAccountAndWipe` en session.ts.
+ */
+export async function deleteAccount(password: string, deleteData: () => Promise<void>): Promise<void> {
+  const user = useAuth.getState().user;
+  if (!user) throw new CloudError('SESSION_EXPIRED', explain('SESSION_EXPIRED'), 401);
+  if (!password) throw new CloudError('INVALID_PASSWORD', explain('INVALID_PASSWORD'), 400);
+
+  const check = await call('/sign-in/email', { email: user.email, password });
+  if (!check.res.ok || !check.json?.user) {
+    if (check.json?.code === 'INVALID_EMAIL_OR_PASSWORD') throw new CloudError('INVALID_PASSWORD', explain('INVALID_PASSWORD'), check.res.status);
+    fail(check.res, check.json, 'No pudimos comprobar tu contraseña.');
+  }
+
+  await deleteData();
+
+  const del = await call('/delete-user', { password });
+  if (!del.res.ok) {
+    throw new CloudError(
+      del.json?.code ?? 'ERROR',
+      explain(del.json?.code, 'No pudimos eliminar la cuenta. Inténtalo de nuevo.', del.res.status),
+      del.res.status,
+      `eliminar cuenta: ${brief(del.res, del.json)}`,
+    );
+  }
+  await dropSession();
 }
 
 export async function updateName(name: string): Promise<void> {
